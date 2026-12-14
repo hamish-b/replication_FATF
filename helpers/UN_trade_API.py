@@ -2,10 +2,14 @@ import requests
 import pandas as pd
 from pathlib import Path
 import time
+import os
+from dotenv import load_dotenv
 
-API_key = "9b70655be5a7b67a5e4da58f02c3010e"
+load_dotenv()
 
-def get_comtrade(reporter, partner="all", periods=range(2014, 2021),
+API_key = os.getenv("API_key")
+
+def get_comtrade(reporter="842,156,699", partner="842,156,699", periods=range(2014, 2021),
                  API_key=API_key, save_path="data/raw/comtrade.parquet"):
 
     base_url = "https://comtradeapi.un.org/data/v1/get/C/A/HS"
@@ -49,7 +53,7 @@ def get_comtrade(reporter, partner="all", periods=range(2014, 2021),
 
             result = response.json()
             year_dfs.append(pd.DataFrame(result["data"]))
-
+            time.sleep(1) # to ensure we don't call the API too often within seconds
             print(f"Retrieved {flow} for {year}: {result.get('count', 0)} records")
 
         # Combine exports and imports for this year
