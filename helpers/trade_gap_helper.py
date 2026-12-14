@@ -41,8 +41,9 @@ def gap_helper(reporter, partners, group):
     partners_grouped = partners.groupby(keys_p, as_index=False)["primaryValue_partner"].sum()
 
     df = reporter_grouped.merge(partners_grouped, left_on=keys_r, right_on=keys_p, how="inner")
-
-    df["gap"] = np.log(df["primaryValue_reporter"]) - np.log(df["primaryValue_partner"])
+    df["log_primaryValue_reporter"] = np.log(df["primaryValue_reporter"])
+    df["log_primaryValue_partner"] = np.log(df["primaryValue_partner"])
+    df["gap"] = df["log_primaryValue_reporter"] - df["log_primaryValue_partner"]
     df["gap_abs"] = df["gap"].abs()
 
     return df
