@@ -6,7 +6,7 @@ def classify_product(cmdCode):
     Given the cmdCode aggregates up a level to product based on the first two letters of the cmdCode
     """
     try:
-        product = int(str(cmdCode).zfill(6)[:2])
+        product = int(str(cmdCode).zfill(6)[:4])
     except (ValueError, TypeError):
         product = pd.NA
 
@@ -32,47 +32,3 @@ def classify_sector(product):
         return 4
     else:
         return 5
-
-def gap_helper(reporter, partners, group):
-    keys_r = ["reporterCode_reporter", "partnerCode_reporter", group, "period"]
-    keys_p = ["partnerCode_partner", "reporterCode_partner", group, "period"]
-
-    reporter_grouped = reporter.groupby(keys_r, as_index=False)["primaryValue_reporter"].sum()
-    partners_grouped = partners.groupby(keys_p, as_index=False)["primaryValue_partner"].sum()
-
-    df = reporter_grouped.merge(partners_grouped, left_on=keys_r, right_on=keys_p, how="inner")
-    df["log_primaryValue_reporter"] = np.log(df["primaryValue_reporter"])
-    df["log_primaryValue_partner"] = np.log(df["primaryValue_partner"])
-    df["gap"] = df["log_primaryValue_reporter"] - df["log_primaryValue_partner"]
-    df["gap_abs"] = df["gap"].abs()
-
-    return df
-
-def trade_gap(reporter, partners):
-
-    major_partners = [842, 156, 699]  # USA, China, India
-
-    reporter = reporter[(reporter["partnerCode"].isin(major_partners)) & (reporter["reporterCode"] != 0)].copy()
-    partners = partners[(partners["reporterCode"].isin(major_partners)) & (partners["partnerCode"] != 0)].copy()
-
-    # only need the exports from reporter to partner and imports from reporter to partner
-    reporter = reporter[reporter["flowCode"] == "X"].copy()
-    partners = partners[partners["flowCode"] == "M"].copy()
-
-    reporter = reporter.rename(columns={col: f"{col}_reporter" for col in reporter.columns 
-                                        if col not in ["cmdCode", "period"]})
-
-    partners = partners.rename(columns={col: f"{col}_partner" for col in partners.columns
-                                        if col not in ["cmdCode", "period"]})
-
-    reporter["product"] = reporter["cmdCode"].apply(classify_product)
-    partners["product"] = partners["cmdCode"].apply(classify_product)
-
-    reporter["sector"] = reporter["product"].apply(classify_sector)
-    partners["sector"] = partners["product"].apply(classify_sector)
-
-    df_code = gap_helper(reporter, partners, "cmdCode")
-    df_product = gap_helper(reporter, partners, "product")
-    df_sector = gap_helper(reporter, partners, "sector")
-
-    return df_code, df_product, df_sector
