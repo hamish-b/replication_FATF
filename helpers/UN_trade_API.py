@@ -14,8 +14,10 @@ def get_comtrade(reporter="842,156,699", partner="842,156,699", periods=range(20
 
     base_url = "https://comtradeapi.un.org/data/v1/get/C/A/HS"
 
+    if API_key is None:
+        raise ValueError("API_key must be set")
+    
     headers = {"Ocp-Apim-Subscription-Key": API_key}
-
     periods = [periods] if isinstance(periods, int) else list(periods)
 
     dfs = []
@@ -26,15 +28,8 @@ def get_comtrade(reporter="842,156,699", partner="842,156,699", periods=range(20
 
         for flow in ["X", "M"]:
 
-            params = {
-                "period": year,
-                "flowCode": flow,
-                "cmdCode": "AG6",
-                "customsCode": "C00",
-                "motCode": 0,
-                "partner2Code": 0,
-                "maxRecords": 100000
-            }
+            params = {"period": year, "flowCode": flow, "cmdCode": "AG6", "customsCode": "C00",
+                      "motCode": 0, "partner2Code": 0, "maxRecords": 100000}
 
             if str(partner).lower() != "all":
                 params["partnerCode"] = partner

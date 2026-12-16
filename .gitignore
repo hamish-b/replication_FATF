@@ -4,3 +4,4 @@
 .env
 !data/processed/trade_gap_covars.parquet
 **.xlsx
+**.csv

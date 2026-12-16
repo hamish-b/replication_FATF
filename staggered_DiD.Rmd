@@ -3,3 +3,74 @@ title: "staggered_DiD"
 output: html_document
 ---
 
+```{r}
+library(arrow)
+library(fixest)
+library(dplyr)
+library(stringr)
+
+df <- read_parquet("data/processed/trade_gap_covars.parquet")
+
+df_pos <- subset(df, gap > 0)
+df_neg <- subset(df, gap < 0)
+
+df_treat <- df %>% filter(fatf_recommendations == 1)
+df_ctrl  <- df %>% filter(fatf_recommendations == 0)
+```
+
+```{r}
+library(modelsummary)
+P25 <- function(x) quantile(x, 0.25, na.rm = TRUE)
+P75 <- function(x) quantile(x, 0.75, na.rm = TRUE)
+
+# replicating summary statistics from original paper
+datasummary(gap + log_export_value + log_import_value + GE_i + log_gdp_per_capita_i + log_population_i +
+  log_gdp_per_capita_j + log_population_j ~ Mean + SD + P25 + P75, data = df_pos, fmt = 4, output = "markdown")
+
+```
+
+```{r}
+df_twfe <- bind_rows(df_treat, df_ctrl)
+
+df_pos <- filter(df_twfe, gap > 0)
+df_neg <- filter(df_twfe, gap < 0)
+
+controls <- "civil_i + GE_i + log_gdp_per_capita_i + log_population_i +
+             log_gdp_per_capita_j + log_population_j"
+
+fml <- as.formula(paste("gap ~ fatf_recommendations +", controls, "| product + period"))
+
+m_pos <- feols(fml, data = df_pos, cluster = ~country_i)
+m_neg <- feols(fml, data = df_neg, cluster = ~country_i)
+
+etable(m_pos, m_neg)
+```
+
+
+```{r}
+
+adoption <- df_treat %>%
+  filter(fatf_recommendations == 1) %>%
+  group_by(country_i) %>% 
+  summarise(first_treat = min(period), .groups = "drop")
+
+df_sa <- bind_rows(
+  df_treat %>% left_join(adoption, by = "country_i") %>% mutate(cohort = first_treat),
+  df_ctrl  %>% mutate(cohort = 10000)    # never-treated reference group
+)
+
+df_pos <- filter(df_sa, gap > 0)
+df_neg <- filter(df_sa, gap < 0)
+
+controls <- "civil_i + GE_i + log_gdp_per_capita_i + log_population_i +
+             log_gdp_per_capita_j + log_population_j"
+
+fml <- as.formula(paste("gap ~", controls, "+ sunab(cohort, period) | product + period"))
+
+m_pos <- feols(fml, data = df_pos, cluster = ~country_i)
+m_neg <- feols(fml, data = df_neg, cluster = ~country_i)
+
+etable(m_pos, m_neg, agg = "att")   # one average effect per model, comparable to the TWFE coefficient
+iplot(list(m_pos, m_neg))           # event-study plots, with pre-trends
+```
+
