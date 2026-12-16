@@ -28,7 +28,7 @@ def get_comtrade(reporter="842,156,699", partner="842,156,699", periods=range(20
 
         for flow in ["X", "M"]:
 
-            params = {"period": year, "flowCode": flow, "cmdCode": "AG6", "customsCode": "C00",
+            params = {"period": year, "flowCode": flow, "cmdCode": "AG4", "customsCode": "C00",
                       "motCode": 0, "partner2Code": 0, "maxRecords": 100000}
 
             if str(partner).lower() != "all":

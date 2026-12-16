@@ -7,15 +7,20 @@ output: html_document
 library(arrow)
 library(fixest)
 library(dplyr)
-library(stringr)
+library(ggplot2)
 
 df <- read_parquet("data/processed/trade_gap_covars.parquet")
 
+# creating control and treatment groups based on original papers specification
+df <- df %>% group_by(country_i) %>% mutate(treated = as.integer(any(fatf_recommendations == 1))) %>% ungroup()
+
+# creating country_pair and product_country_pair
+df <- df %>% mutate(country_pair = paste(country_i, country_j, sep = "_"))
+df <- df %>% mutate(product_country_pair = paste(product, country_i, country_j, sep = "_"))
+
+# positive and negative gap dataframes
 df_pos <- subset(df, gap > 0)
 df_neg <- subset(df, gap < 0)
-
-df_treat <- df %>% filter(fatf_recommendations == 1)
-df_ctrl  <- df %>% filter(fatf_recommendations == 0)
 ```
 
 ```{r}
@@ -25,52 +30,41 @@ P75 <- function(x) quantile(x, 0.75, na.rm = TRUE)
 
 # replicating summary statistics from original paper
 datasummary(gap + log_export_value + log_import_value + GE_i + log_gdp_per_capita_i + log_population_i +
-  log_gdp_per_capita_j + log_population_j ~ Mean + SD + P25 + P75, data = df_pos, fmt = 4, output = "markdown")
+  log_gdp_per_capita_j + log_population_j ~ Mean + SD + P25 + P75, data = df_pos, fmt = 4, output = "latex")
 
 ```
 
 ```{r}
-df_twfe <- bind_rows(df_treat, df_ctrl)
+# implementation of standard two-way fixed-effects (as in the paper)
 
-df_pos <- filter(df_twfe, gap > 0)
-df_neg <- filter(df_twfe, gap < 0)
+m_pos <- feols(gap_abs ~ fatf_recommendations + civil_i + GE_i + log_gdp_per_capita_i + 
+               log_population_i + log_gdp_per_capita_j + log_population_j | period + product, 
+               data = df_pos, cluster = ~product_country_pair)
 
-controls <- "civil_i + GE_i + log_gdp_per_capita_i + log_population_i +
-             log_gdp_per_capita_j + log_population_j"
+m_neg <- feols(gap_abs ~ fatf_recommendations + civil_i + GE_i + log_gdp_per_capita_i + 
+               log_population_i + log_gdp_per_capita_j + log_population_j | period + product, 
+               data = df_neg, cluster = ~product_country_pair)
 
-fml <- as.formula(paste("gap ~ fatf_recommendations +", controls, "| product + period"))
-
-m_pos <- feols(fml, data = df_pos, cluster = ~country_i)
-m_neg <- feols(fml, data = df_neg, cluster = ~country_i)
-
+#modelsummary(list(m_pos, m_neg), output = "latex", fmt = 4, statistic = "({std.error})", stars = TRUE)
 etable(m_pos, m_neg)
 ```
 
 
 ```{r}
+df_pos <- df_pos %>% mutate(cohort = ifelse(is.na(adoption_year), 9999L, adoption_year))
 
-adoption <- df_treat %>%
-  filter(fatf_recommendations == 1) %>%
-  group_by(country_i) %>% 
-  summarise(first_treat = min(period), .groups = "drop")
+df_neg <- df_neg %>% mutate(cohort = ifelse(is.na(adoption_year), 9999L, adoption_year))
 
-df_sa <- bind_rows(
-  df_treat %>% left_join(adoption, by = "country_i") %>% mutate(cohort = first_treat),
-  df_ctrl  %>% mutate(cohort = 10000)    # never-treated reference group
-)
+# implementation of Sun and Abraham's method
+sa_pos <- feols(gap_abs ~ civil_i + GE_i + log_gdp_per_capita_i + 
+                log_population_i + log_gdp_per_capita_j + log_population_j + sunab(cohort, period,
+                ref.p=0) | period + product, data = df_pos, cluster = ~product_country_pair)
 
-df_pos <- filter(df_sa, gap > 0)
-df_neg <- filter(df_sa, gap < 0)
+sa_neg <- feols(gap_abs ~ civil_i + GE_i + log_gdp_per_capita_i + 
+                log_population_i + log_gdp_per_capita_j + log_population_j + sunab(cohort, period,
+                ref.p=0) | period + product, data = df_neg, cluster = ~product_country_pair)
 
-controls <- "civil_i + GE_i + log_gdp_per_capita_i + log_population_i +
-             log_gdp_per_capita_j + log_population_j"
-
-fml <- as.formula(paste("gap ~", controls, "+ sunab(cohort, period) | product + period"))
-
-m_pos <- feols(fml, data = df_pos, cluster = ~country_i)
-m_neg <- feols(fml, data = df_neg, cluster = ~country_i)
-
-etable(m_pos, m_neg, agg = "att")   # one average effect per model, comparable to the TWFE coefficient
-iplot(list(m_pos, m_neg))           # event-study plots, with pre-trends
+models <- list("Gap+" = sa_pos, "Gap-" = sa_neg)
+iplot(list(sa_pos, sa_neg))           # event-study plots, with pre-trends
 ```
 
