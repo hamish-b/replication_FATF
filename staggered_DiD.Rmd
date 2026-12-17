@@ -61,7 +61,6 @@ sa_neg <- feols(gap_abs ~ civil_i + GE_i + log_gdp_per_capita_i +
                 | period + product, data = df_neg, cluster = ~product_country_pair)
 
 models <- list("Gap+" = sa_pos, "Gap-" = sa_neg)
-png("sun_abraham_did.png", width = 1200, height = 800, res = 150)
 iplot(list(sa_pos, sa_neg))           # event-study plots, with pre-trends
 ```
 
