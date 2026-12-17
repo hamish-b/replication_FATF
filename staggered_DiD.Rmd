@@ -11,16 +11,13 @@ library(ggplot2)
 
 df <- read_parquet("data/processed/trade_gap_covars.parquet")
 
-# creating control and treatment groups based on original papers specification
-df <- df %>% group_by(country_i) %>% mutate(treated = as.integer(any(fatf_recommendations == 1))) %>% ungroup()
-
 # creating country_pair and product_country_pair
 df <- df %>% mutate(country_pair = paste(country_i, country_j, sep = "_"))
 df <- df %>% mutate(product_country_pair = paste(product, country_i, country_j, sep = "_"))
 
 # positive and negative gap dataframes
-df_pos <- subset(df, gap > 0)
-df_neg <- subset(df, gap < 0)
+df_pos <- subset(df, gap >= 0)
+df_neg <- subset(df, gap <= 0)
 ```
 
 ```{r}
@@ -52,19 +49,19 @@ etable(m_pos, m_neg)
 
 ```{r}
 df_pos <- df_pos %>% mutate(cohort = ifelse(is.na(adoption_year), 9999L, adoption_year))
-
 df_neg <- df_neg %>% mutate(cohort = ifelse(is.na(adoption_year), 9999L, adoption_year))
 
 # implementation of Sun and Abraham's method
 sa_pos <- feols(gap_abs ~ civil_i + GE_i + log_gdp_per_capita_i + 
-                log_population_i + log_gdp_per_capita_j + log_population_j + sunab(cohort, period,
-                ref.p=0) | period + product, data = df_pos, cluster = ~product_country_pair)
+                log_population_i + log_gdp_per_capita_j + log_population_j + sunab(cohort, period, ref.p = 0)
+                | period + product, data = df_pos, cluster = ~product_country_pair)
 
 sa_neg <- feols(gap_abs ~ civil_i + GE_i + log_gdp_per_capita_i + 
-                log_population_i + log_gdp_per_capita_j + log_population_j + sunab(cohort, period,
-                ref.p=0) | period + product, data = df_neg, cluster = ~product_country_pair)
+                log_population_i + log_gdp_per_capita_j + log_population_j + sunab(cohort, period, ref.p = 0)
+                | period + product, data = df_neg, cluster = ~product_country_pair)
 
 models <- list("Gap+" = sa_pos, "Gap-" = sa_neg)
+png("sun_abraham_did.png", width = 1200, height = 800, res = 150)
 iplot(list(sa_pos, sa_neg))           # event-study plots, with pre-trends
 ```
 
